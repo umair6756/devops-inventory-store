@@ -1,0 +1,32 @@
+# dependencies
+node_modules/
+
+# logs
+logs/
+*.log
+
+# local env files (commit .env.example / testing/.env.test only)
+.env*
+!.env.example
+!testing/.env.test
+
+# build output
+dist/
+
+# uploads (runtime-generated content)
+uploads/
+!uploads/.gitkeep
+
+# test reports (generated)
+testing/reports/*
+!testing/reports/.gitkeep
+
+# OS
+.DS_Store
+
+# AI assistant tooling - not part of the application
+.claude/
+.agents/
+.codex/
+CLAUDE.md
+AGENTS.md
