@@ -1,0 +1,12 @@
+'use strict';
+const router = require('express').Router();
+const ctrl   = require('../controllers/inventory.controller');
+const { authenticate, managerOrAdmin } = require('../../../../shared/middlewares/auth.middleware');
+router.use(authenticate);
+router.get   ('/',                                    ctrl.getAll);
+router.get   ('/product/:productId',                  ctrl.getByProduct);
+router.post  ('/add',           managerOrAdmin,        ctrl.addStock);
+router.post  ('/remove',        managerOrAdmin,        ctrl.removeStock);
+router.post  ('/adjust',        managerOrAdmin,        ctrl.adjustStock);
+router.put   ('/:productId/warehouse/:warehouseId/settings', managerOrAdmin, ctrl.updateSettings);
+module.exports = router;
