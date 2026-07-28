@@ -1,0 +1,11 @@
+'use strict';
+const router = require('express').Router();
+const ctrl   = require('../controllers/analytics.controller');
+const { authenticate, managerOrAdmin } = require('../../../../shared/middlewares/auth.middleware');
+router.use(authenticate);
+router.get('/dashboard',  ctrl.getDashboard);
+router.get('/sales',      managerOrAdmin, ctrl.getSalesReport);
+router.get('/inventory',  managerOrAdmin, ctrl.getInventoryReport);
+router.get('/suppliers',  managerOrAdmin, ctrl.getSupplierReport);
+router.get('/activity',   managerOrAdmin, ctrl.getActivityLog);
+module.exports = router;
