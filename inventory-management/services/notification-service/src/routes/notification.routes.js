@@ -1,0 +1,14 @@
+'use strict';
+const router = require('express').Router();
+const ctrl   = require('../controllers/notification.controller');
+const { authenticate, adminOnly, managerOrAdmin } = require('../../../../shared/middlewares/auth.middleware');
+router.use(authenticate);
+router.get   ('/',          ctrl.getAll);
+router.get   ('/unread-count', ctrl.getUnreadCount);
+router.post  ('/',          managerOrAdmin, ctrl.create);
+router.patch ('/:id/read',  ctrl.markRead);
+router.post  ('/mark-all-read', ctrl.markAllRead);
+router.delete('/:id',       ctrl.delete);
+router.post  ('/send-email',       adminOnly, ctrl.sendEmail);
+router.post  ('/low-stock-alert',  managerOrAdmin, ctrl.sendLowStockAlert);
+module.exports = router;
