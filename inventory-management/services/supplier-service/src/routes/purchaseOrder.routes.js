@@ -1,0 +1,11 @@
+'use strict';
+const router = require('express').Router();
+const ctrl   = require('../controllers/purchaseOrder.controller');
+const { authenticate, managerOrAdmin, adminOnly } = require('../../../../shared/middlewares/auth.middleware');
+router.use(authenticate);
+router.get   ('/', ctrl.getAll);
+router.post  ('/', managerOrAdmin, ctrl.create);
+router.get   ('/:id', ctrl.getById);
+router.patch ('/:id/status', managerOrAdmin, ctrl.updateStatus);
+router.delete('/:id', adminOnly, ctrl.delete);
+module.exports = router;

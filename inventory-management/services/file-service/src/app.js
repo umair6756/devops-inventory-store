@@ -1,0 +1,18 @@
+'use strict';
+require('dotenv').config({ path: require('path').join(__dirname,'../../../.env') });
+const express = require('express');
+const path    = require('path');
+const cors    = require('cors'); const helmet = require('helmet'); const morgan = require('morgan');
+const { errorHandler, notFoundHandler } = require('../../../shared/middlewares/error.middleware');
+const createLogger = require('../../../shared/utils/logger');
+const app = express(); const logger = createLogger('FILE-SERVICE');
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+app.use(cors()); app.use(express.json()); app.use(express.urlencoded({ extended:true }));
+app.use(morgan('dev',{ stream:{ write: m => logger.debug(m.trim()) } }));
+app.use('/uploads', express.static(path.join(__dirname,'../uploads')));
+app.get('/health', (_,res) => res.json({ success:true, service:'file', status:'online' }));
+app.use('/api/files', require('./routes/file.routes'));
+app.use(notFoundHandler); app.use(errorHandler);
+const PORT = process.env.FILE_SERVICE_PORT || 3008;
+app.listen(PORT, () => logger.info(`📁 File Service → port ${PORT}`));
+module.exports = app;
