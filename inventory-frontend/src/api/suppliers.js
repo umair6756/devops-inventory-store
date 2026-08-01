@@ -1,0 +1,11 @@
+import api from './axios';
+export const getSuppliers       = p => api.get('/api/suppliers', { params: p });
+export const getSupplier        = id => api.get(`/api/suppliers/${id}`);
+export const createSupplier     = d => api.post('/api/suppliers', d);
+export const updateSupplier     = (id,d) => api.put(`/api/suppliers/${id}`, d);
+export const deleteSupplier     = id => api.delete(`/api/suppliers/${id}`);
+export const getPurchaseOrders  = p => api.get('/api/purchase-orders', { params: p });
+export const getPurchaseOrder   = id => api.get(`/api/purchase-orders/${id}`);
+export const createPurchaseOrder= d => api.post('/api/purchase-orders', d);
+export const updatePOStatus     = (id,d) => api.patch(`/api/purchase-orders/${id}/status`, d);
+export const deletePurchaseOrder= id => api.delete(`/api/purchase-orders/${id}`);

@@ -1,0 +1,11 @@
+import api from './axios';
+export const getInventory    = p => api.get('/api/inventory', { params: p });
+export const getByProduct    = (pid,p) => api.get(`/api/inventory/product/${pid}`, { params: p });
+export const addStock        = d => api.post('/api/inventory/add', d);
+export const removeStock     = d => api.post('/api/inventory/remove', d);
+export const adjustStock     = d => api.post('/api/inventory/adjust', d);
+export const getWarehouses   = () => api.get('/api/warehouses');
+export const createWarehouse = d => api.post('/api/warehouses', d);
+export const updateWarehouse = (id,d) => api.put(`/api/warehouses/${id}`, d);
+export const deleteWarehouse = id => api.delete(`/api/warehouses/${id}`);
+export const getTransactions = p => api.get('/api/stock-transactions', { params: p });
