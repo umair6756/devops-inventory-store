@@ -1,0 +1,13 @@
+import api from './axios';
+export const getProducts       = p => api.get('/api/products', { params: p });
+export const getProduct        = id => api.get(`/api/products/${id}`);
+export const createProduct     = d => api.post('/api/products', d);
+export const updateProduct     = (id,d) => api.put(`/api/products/${id}`, d);
+export const deleteProduct     = id => api.delete(`/api/products/${id}`);
+export const getLowStock       = p => api.get('/api/products/low-stock', { params: p });
+export const addProductImage   = (id,d) => api.post(`/api/products/${id}/images`, d);
+export const deleteProductImage= (id,iid) => api.delete(`/api/products/${id}/images/${iid}`);
+export const getCategories     = p => api.get('/api/categories', { params: p });
+export const createCategory    = d => api.post('/api/categories', d);
+export const updateCategory    = (id,d) => api.put(`/api/categories/${id}`, d);
+export const deleteCategory    = id => api.delete(`/api/categories/${id}`);
