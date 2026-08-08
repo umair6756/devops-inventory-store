@@ -1,0 +1,65 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: backend-config
+  namespace: inventory-store
+data:
+  NODE_ENV: "production"
+  LOG_LEVEL: "info"
+
+  # --- Database ---
+  DB_HOST: "mysql"
+  DB_PORT: "3306"
+  DB_NAME: "inventory_management"
+  DB_POOL_MAX: "10"
+
+  # --- JWT ---
+  JWT_EXPIRES_IN: "24h"
+  JWT_REFRESH_EXPIRES_IN: "7d"
+
+  # --- Service ports (must match containerPort / Service port below) ---
+  API_GATEWAY_PORT: "3000"
+  AUTH_SERVICE_PORT: "3001"
+  PRODUCT_SERVICE_PORT: "3002"
+  INVENTORY_SERVICE_PORT: "3003"
+  ORDER_SERVICE_PORT: "3004"
+  SUPPLIER_SERVICE_PORT: "3005"
+  ANALYTICS_SERVICE_PORT: "3006"
+  NOTIFICATION_SERVICE_PORT: "3007"
+  FILE_SERVICE_PORT: "3008"
+
+  # --- Inter-service URLs (Kubernetes Service DNS names, same namespace) ---
+  AUTH_SERVICE_URL: "http://auth-service:3001"
+  PRODUCT_SERVICE_URL: "http://product-service:3002"
+  INVENTORY_SERVICE_URL: "http://inventory-service:3003"
+  ORDER_SERVICE_URL: "http://order-service:3004"
+  SUPPLIER_SERVICE_URL: "http://supplier-service:3005"
+  ANALYTICS_SERVICE_URL: "http://analytics-service:3006"
+  NOTIFICATION_SERVICE_URL: "http://notification-service:3007"
+  FILE_SERVICE_URL: "http://file-service:3008"
+
+  # --- CORS: replace with your real frontend origin(s), comma-separated ---
+  ALLOWED_ORIGINS: "http://localhost:8080,https://inventory.example.com"
+
+  # --- Email ---
+  SMTP_HOST: "smtp.gmail.com"
+  SMTP_PORT: "587"
+  SMTP_SECURE: "false"
+  EMAIL_FROM: "noreply@inventoryms.com"
+  EMAIL_FROM_NAME: "Inventory Management System"
+
+  # --- File uploads ---
+  UPLOAD_DIR: "uploads"
+  MAX_FILE_SIZE: "10485760"
+  ALLOWED_IMAGE_TYPES: "image/jpeg,image/jpg,image/png,image/webp"
+
+  # --- Rate limiting ---
+  RATE_LIMIT_WINDOW_MS: "900000"
+  RATE_LIMIT_MAX_REQUESTS: "100"
+
+  # --- Misc ---
+  BCRYPT_SALT_ROUNDS: "12"
+  PAGINATION_DEFAULT_LIMIT: "10"
+  PAGINATION_MAX_LIMIT: "100"
+  LOW_STOCK_THRESHOLD: "10"
+  CRITICAL_STOCK_THRESHOLD: "5"
