@@ -1,0 +1,20 @@
+{
+  "name": "inventory-store-e2e-tests",
+  "version": "1.0.0",
+  "private": true,
+  "description": "End-to-end test suite for the inventory-store microservices (via API Gateway)",
+  "scripts": {
+    "test": "jest --runInBand --config jest.config.js",
+    "test:watch": "jest --runInBand --config jest.config.js --watch",
+    "test:report": "jest --runInBand --config jest.config.js --json --outputFile=reports/results.json; node scripts/build-report.js"
+  },
+  "dependencies": {
+    "axios": "^1.7.7",
+    "dotenv": "^16.4.5",
+    "form-data": "^4.0.0"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "jest-html-reporters": "^3.1.7"
+  }
+}
