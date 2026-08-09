@@ -1,0 +1,25 @@
+# Requires an ingress controller (e.g. ingress-nginx) installed in the cluster.
+# Replace `inventory.example.com` with your real hostname, and remove the tls: block
+# (or point it at a real cert-manager Issuer/Secret) if you're not terminating TLS here.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: inventory-store
+  namespace: inventory-store
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "20m"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: inventory.local
+      http:
+        paths:
+          # frontend's own nginx already proxies /api/ to the api-gateway Service, so a
+          # single backend is enough here - see inventory-frontend/nginx.conf.
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  number: 80
