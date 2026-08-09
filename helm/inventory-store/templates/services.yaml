@@ -1,0 +1,101 @@
+{{/*
+One Deployment (+ Service, + optional PVC) per entry in .Values.services.
+See values.yaml for why Service names are NOT release-prefixed.
+*/}}
+{{- range $key, $svc := .Values.services }}
+{{- if $svc.persistence.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $svc.name }}-uploads
+  labels:
+    {{- include "inventory-store.labels" $ | nindent 4 }}
+    app: {{ $svc.name }}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- with $svc.persistence.storageClassName }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $svc.persistence.size }}
+---
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $svc.name }}
+  labels:
+    {{- include "inventory-store.labels" $ | nindent 4 }}
+    app: {{ $svc.name }}
+spec:
+  replicas: {{ $svc.replicas }}
+  {{- if $svc.persistence.enabled }}
+  strategy:
+    type: Recreate
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "inventory-store.selectorLabels" $svc.name | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "inventory-store.labels" $ | nindent 8 }}
+        app: {{ $svc.name }}
+    spec:
+      {{- with $.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: {{ $svc.name }}
+          image: "{{ $svc.image.repository }}:{{ $svc.image.tag }}"
+          imagePullPolicy: {{ $svc.image.pullPolicy }}
+          ports:
+            - containerPort: {{ $svc.port }}
+          envFrom:
+            - configMapRef:
+                name: backend-config
+            - secretRef:
+                name: backend-secrets
+          {{- if $svc.persistence.enabled }}
+          volumeMounts:
+            - name: uploads
+              mountPath: /app/services/{{ $svc.name }}/uploads
+          {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: {{ $svc.port }}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: {{ $svc.port }}
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            {{- toYaml $svc.resources | nindent 12 }}
+      {{- if $svc.persistence.enabled }}
+      volumes:
+        - name: uploads
+          persistentVolumeClaim:
+            claimName: {{ $svc.name }}-uploads
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $svc.name }}
+  labels:
+    {{- include "inventory-store.labels" $ | nindent 4 }}
+    app: {{ $svc.name }}
+spec:
+  selector:
+    {{- include "inventory-store.selectorLabels" $svc.name | nindent 4 }}
+  ports:
+    - port: {{ $svc.port }}
+      targetPort: {{ $svc.port }}
+---
+{{- end }}
