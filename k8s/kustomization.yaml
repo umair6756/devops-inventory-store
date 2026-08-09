@@ -1,0 +1,54 @@
+# Optional. Every file in this directory is a plain, complete manifest - `kubectl apply -f k8s/`
+# works on its own with no kustomize step. This file exists purely as a convenience for
+# retargeting all image references to your registry/tag from one place instead of editing each
+# Deployment. Use it with `kubectl apply -k k8s/` (equivalent output otherwise).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: inventory-store
+
+resources:
+  - 00-namespace.yaml
+  - 01-secret.yaml
+  - 02-configmap.yaml
+  - 03-mysql-init-configmap.yaml
+  - 04-mysql.yaml
+  - 05-auth-service.yaml
+  - 06-product-service.yaml
+  - 07-inventory-service.yaml
+  - 08-order-service.yaml
+  - 09-supplier-service.yaml
+  - 10-analytics-service.yaml
+  - 11-notification-service.yaml
+  - 12-file-service.yaml
+  - 13-api-gateway.yaml
+  - 14-frontend.yaml
+  - 15-ingress.yaml
+  - 16-hpa.yaml
+
+# Example - point every image at your real registry/tag instead of editing each Deployment file:
+#   images:
+#     - name: inventory-store/auth-service
+#       newName: ghcr.io/your-org/inventory-auth-service
+#       newTag: "1.0.0"
+images:
+  - name: inventory-store/auth-service
+    newTag: latest
+  - name: inventory-store/product-service
+    newTag: latest
+  - name: inventory-store/inventory-service
+    newTag: latest
+  - name: inventory-store/order-service
+    newTag: latest
+  - name: inventory-store/supplier-service
+    newTag: latest
+  - name: inventory-store/analytics-service
+    newTag: latest
+  - name: inventory-store/notification-service
+    newTag: latest
+  - name: inventory-store/file-service
+    newTag: latest
+  - name: inventory-store/api-gateway
+    newTag: latest
+  - name: inventory-store/frontend
+    newTag: latest
