@@ -1,0 +1,307 @@
+# Default values for the inventory-store chart.
+# Namespace is NOT set here - pass it at install time, e.g.:
+#   helm install inventory-store ./helm/inventory-store -n inventory-store --create-namespace
+#
+# To point every service at your own registry/tag without editing this file, see the
+# `--set` examples in README.md, or layer a second values file: `-f values-prod.yaml`.
+
+imagePullSecrets: []
+# - name: my-registry-credentials
+
+# -----------------------------------------------------------------------------
+# Non-secret configuration -> rendered as the `backend-config` ConfigMap and
+# mounted into every backend service via envFrom. Mirrors docker-compose.yml's
+# `x-backend-env` anchor.
+# -----------------------------------------------------------------------------
+config:
+  nodeEnv: production
+  logLevel: info
+  db:
+    name: inventory_management
+    poolMax: 10
+  jwt:
+    expiresIn: 24h
+    refreshExpiresIn: 7d
+  # Comma-separated list. NODE_ENV=production disables the gateway's built-in
+  # localhost dev-origin fallback, so this must list every real frontend origin.
+  allowedOrigins: "http://localhost:8080,https://inventory.example.com"
+  smtp:
+    host: smtp.gmail.com
+    port: 587
+    secure: "false"
+    emailFrom: noreply@inventoryms.com
+    emailFromName: "Inventory Management System"
+  upload:
+    dir: uploads
+    maxFileSize: 10485760
+    allowedImageTypes: "image/jpeg,image/jpg,image/png,image/webp"
+  rateLimit:
+    windowMs: 900000
+    maxRequests: 100
+  bcryptSaltRounds: 12
+  pagination:
+    defaultLimit: 10
+    maxLimit: 100
+  lowStockThreshold: 10
+  criticalStockThreshold: 5
+
+# -----------------------------------------------------------------------------
+# Secrets -> rendered as the `backend-secrets` Secret.
+# CHANGE ALL OF THESE before installing anywhere real. Prefer `--set` / `--set-file`,
+# a separate untracked `-f values-secrets.yaml`, or a secrets manager integration
+# (Sealed Secrets / External Secrets Operator / SOPS / Vault) over editing this
+# file in place and committing real values.
+# -----------------------------------------------------------------------------
+secrets:
+  dbUser: inventory
+  dbPassword: inventory_password
+  mysqlRootPassword: root_password
+  mysqlDatabase: inventory_management
+  mysqlUser: inventory
+  mysqlPassword: inventory_password
+  jwtSecret: change_this_secret_min_32_chars_please
+  jwtRefreshSecret: change_this_refresh_secret_min_32
+  smtpUser: your_email@gmail.com
+  smtpPass: your_app_password
+
+# -----------------------------------------------------------------------------
+# MySQL (StatefulSet + PVC). Schema/seed data comes from files/schema.sql in
+# this chart, loaded via .Files.Get - keep it in sync with
+# inventory-management/shared/database/schema.sql if that ever changes.
+# -----------------------------------------------------------------------------
+mysql:
+  image:
+    repository: mysql
+    tag: "8.4"
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  persistence:
+    size: 5Gi
+    storageClassName: ""
+
+# -----------------------------------------------------------------------------
+# The 8 backend microservices. Each entry becomes one Deployment + one
+# ClusterIP Service, templated by templates/services.yaml.
+#
+# `name` is used as-is for the Service (NOT prefixed with the release name):
+# inventory-frontend/nginx.conf and every service's *_SERVICE_URL config value
+# hardcode these short names (e.g. http://auth-service:3001), matching the
+# docker-compose network alias behavior. Renaming one means updating both
+# this file's `config`/other services' expectations and nginx.conf.
+#
+# `image.repository`/`image.tag` are exactly what you retarget per service to
+# point at your own registry - see README.md.
+# -----------------------------------------------------------------------------
+services:
+  authService:
+    name: auth-service
+    port: 3001
+    image:
+      repository: inventory-store/auth-service
+      tag: latest
+      pullPolicy: IfNotPresent
+    replicas: 2
+    resources:
+      requests: { cpu: 100m, memory: 128Mi }
+      limits: { cpu: 500m, memory: 256Mi }
+    autoscaling:
+      enabled: false
+      minReplicas: 2
+      maxReplicas: 6
+      targetCPUUtilizationPercentage: 70
+    persistence:
+      enabled: false
+
+  productService:
+    name: product-service
+    port: 3002
+    image:
+      repository: inventory-store/product-service
+      tag: latest
+      pullPolicy: IfNotPresent
+    replicas: 2
+    resources:
+      requests: { cpu: 100m, memory: 128Mi }
+      limits: { cpu: 500m, memory: 256Mi }
+    autoscaling:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 6
+      targetCPUUtilizationPercentage: 70
+    persistence:
+      enabled: false
+
+  inventoryService:
+    name: inventory-service
+    port: 3003
+    image:
+      repository: inventory-store/inventory-service
+      tag: latest
+      pullPolicy: IfNotPresent
+    replicas: 2
+    resources:
+      requests: { cpu: 100m, memory: 128Mi }
+      limits: { cpu: 500m, memory: 256Mi }
+    autoscaling:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 6
+      targetCPUUtilizationPercentage: 70
+    persistence:
+      enabled: false
+
+  orderService:
+    name: order-service
+    port: 3004
+    image:
+      repository: inventory-store/order-service
+      tag: latest
+      pullPolicy: IfNotPresent
+    replicas: 2
+    resources:
+      requests: { cpu: 100m, memory: 128Mi }
+      limits: { cpu: 500m, memory: 256Mi }
+    autoscaling:
+      enabled: false
+      minReplicas: 2
+      maxReplicas: 6
+      targetCPUUtilizationPercentage: 70
+    persistence:
+      enabled: false
+
+  supplierService:
+    name: supplier-service
+    port: 3005
+    image:
+      repository: inventory-store/supplier-service
+      tag: latest
+      pullPolicy: IfNotPresent
+    replicas: 2
+    resources:
+      requests: { cpu: 100m, memory: 128Mi }
+      limits: { cpu: 500m, memory: 256Mi }
+    autoscaling:
+      enabled: false
+      minReplicas: 2
+      maxReplicas: 6
+      targetCPUUtilizationPercentage: 70
+    persistence:
+      enabled: false
+
+  analyticsService:
+    name: analytics-service
+    port: 3006
+    image:
+      repository: inventory-store/analytics-service
+      tag: latest
+      pullPolicy: IfNotPresent
+    replicas: 2
+    resources:
+      requests: { cpu: 100m, memory: 128Mi }
+      limits: { cpu: 500m, memory: 256Mi }
+    autoscaling:
+      enabled: false
+      minReplicas: 2
+      maxReplicas: 6
+      targetCPUUtilizationPercentage: 70
+    persistence:
+      enabled: false
+
+  notificationService:
+    name: notification-service
+    port: 3007
+    image:
+      repository: inventory-store/notification-service
+      tag: latest
+      pullPolicy: IfNotPresent
+    replicas: 2
+    resources:
+      requests: { cpu: 100m, memory: 128Mi }
+      limits: { cpu: 500m, memory: 256Mi }
+    autoscaling:
+      enabled: false
+      minReplicas: 2
+      maxReplicas: 6
+      targetCPUUtilizationPercentage: 70
+    persistence:
+      enabled: false
+
+  fileService:
+    name: file-service
+    port: 3008
+    image:
+      repository: inventory-store/file-service
+      tag: latest
+      pullPolicy: IfNotPresent
+    # Kept at 1: uploads live on a ReadWriteOnce PVC (see persistence below), matching the
+    # docker-compose `file-uploads` volume. Scale out only with an RWX StorageClass or by
+    # moving uploads to object storage (S3/GCS/MinIO) - not in scope for this chart.
+    replicas: 1
+    resources:
+      requests: { cpu: 100m, memory: 128Mi }
+      limits: { cpu: 500m, memory: 256Mi }
+    autoscaling:
+      enabled: false
+      minReplicas: 2
+      maxReplicas: 6
+      targetCPUUtilizationPercentage: 70
+    persistence:
+      enabled: true
+      size: 10Gi
+      storageClassName: ""
+
+# -----------------------------------------------------------------------------
+# API Gateway - single ingress point for the SPA; the only thing that verifies
+# JWTs at the edge and proxies to the service that owns each route.
+# -----------------------------------------------------------------------------
+apiGateway:
+  name: api-gateway
+  port: 3000
+  image:
+    repository: inventory-store/api-gateway
+    tag: latest
+    pullPolicy: IfNotPresent
+  replicas: 2
+  resources:
+    requests: { cpu: 150m, memory: 128Mi }
+    limits: { cpu: 750m, memory: 256Mi }
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 70
+
+# -----------------------------------------------------------------------------
+# Frontend - nginx serving the built React SPA; proxies /api/ to api-gateway
+# server-side (see inventory-frontend/nginx.conf), so it needs no env vars.
+# -----------------------------------------------------------------------------
+frontend:
+  name: frontend
+  port: 80
+  image:
+    repository: inventory-store/frontend
+    tag: latest
+    pullPolicy: IfNotPresent
+  replicas: 2
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { cpu: 250m, memory: 128Mi }
+
+# -----------------------------------------------------------------------------
+# Ingress - requires an ingress controller (e.g. ingress-nginx) in the cluster.
+# -----------------------------------------------------------------------------
+ingress:
+  enabled: true
+  className: nginx
+  host: inventory.example.com
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 20m
+  tls:
+    enabled: true
+    secretName: inventory-store-tls
