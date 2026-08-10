@@ -1,0 +1,13 @@
+# Loaded straight from files/schema.sql via .Files.Get, so it can never drift from the
+# actual SQL file the way a hand-copied inline block could. If
+# inventory-management/shared/database/schema.sql changes, re-copy it to
+# helm/inventory-store/files/schema.sql.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mysql-init-schema
+  labels:
+    {{- include "inventory-store.labels" . | nindent 4 }}
+data:
+  01-schema.sql: |
+{{ .Files.Get "files/schema.sql" | indent 4 }}

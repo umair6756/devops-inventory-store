@@ -1,0 +1,14 @@
+apiVersion: v2
+name: inventory-store
+description: Helm chart for the inventory-store microservices inventory management system (API gateway, 8 backend services, MySQL, and the frontend)
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+keywords:
+  - inventory
+  - microservices
+  - nodejs
+  - mysql
+home: https://github.com/your-org/inventory-store
+maintainers:
+  - name: your-name
