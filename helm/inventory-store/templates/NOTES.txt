@@ -1,0 +1,31 @@
+inventory-store has been installed (release "{{ .Release.Name }}" in namespace "{{ .Release.Namespace }}").
+
+Check rollout status:
+  kubectl -n {{ .Release.Namespace }} get pods -w
+
+{{- if .Values.ingress.enabled }}
+
+Once the ingress controller has an address and DNS points {{ .Values.ingress.host }} at it:
+  https://{{ .Values.ingress.host }}
+{{- else }}
+
+Ingress is disabled. Reach the frontend with:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ .Values.frontend.name }} 8080:{{ .Values.frontend.port }}
+  open http://localhost:8080
+{{- end }}
+
+Seeded login (from files/schema.sql - rotate this after first login on any real deployment):
+  Email:    admin@inventoryms.com
+  Password: Admin@123456
+
+{{- if or (eq .Values.secrets.jwtSecret "change_this_secret_min_32_chars_please") (eq .Values.secrets.mysqlRootPassword "root_password") }}
+
+⚠️  You're running with the chart's DEFAULT placeholder secrets (values.yaml -> secrets:).
+    Override them before using this anywhere but a throwaway/dev cluster, e.g.:
+      helm upgrade --install {{ .Release.Name }} ./helm/inventory-store -n {{ .Release.Namespace }} \
+        --set secrets.jwtSecret=$(openssl rand -base64 32) \
+        --set secrets.jwtRefreshSecret=$(openssl rand -base64 32) \
+        --set secrets.mysqlRootPassword=<your-password> \
+        --set secrets.dbPassword=<your-password> \
+        --set secrets.mysqlPassword=<your-password>
+{{- end }}
