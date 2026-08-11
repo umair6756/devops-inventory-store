@@ -1,0 +1,58 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+    inputs:
+      deploy_target:
+        description: "Environment to deploy to (only used on manual runs against main)"
+        required: false
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - production
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAMESPACE: ${{ github.repository_owner }}/inventory-store
+  NODE_VERSION: "20"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1. Lint
+  # ---------------------------------------------------------------------------
+  lint:
+    name: Lint (frontend)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: inventory-frontend/package-lock.json
+
+      - name: Install frontend deps
+        working-directory: inventory-frontend
+        run: npm ci
+
+      - name: Run ESLint
+        working-directory: inventory-frontend
+        run: npm run lint --if-present
+
+      - name: Build frontend (compile check)
+        working-directory: inventory-frontend
+        run: npm run build
+
