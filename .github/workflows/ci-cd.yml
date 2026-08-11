@@ -110,3 +110,60 @@ jobs:
           sarif_file: trivy-fs-results.sarif
           category: trivy-filesystem
 
+  # ---------------------------------------------------------------------------
+  # 4. Build the full stack and run E2E tests
+  # ---------------------------------------------------------------------------
+  e2e-tests:
+    name: Build Stack & Run E2E Tests
+    runs-on: ubuntu-latest
+    needs: [trivy-fs-scan]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and start the stack
+        run: docker compose up -d --build
+
+      - name: Wait for API Gateway health check
+        run: |
+          for i in {1..30}; do
+            if curl -sf http://localhost:3010/health; then
+              echo "API Gateway is healthy"
+              exit 0
+            fi
+            echo "Waiting for API Gateway... ($i/30)"
+            sleep 5
+          done
+          echo "API Gateway failed to become healthy in time"
+          docker compose logs
+          exit 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: testing/package-lock.json
+
+      - name: Install test suite deps
+        working-directory: testing
+        run: npm ci
+
+      - name: Run E2E test suite
+        working-directory: testing
+        run: npm test
+
+      - name: Upload E2E test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-test-report
+          path: testing/reports/
+          retention-days: 14
+
+      - name: Dump container logs on failure
+        if: failure()
+        run: docker compose logs
+
+      - name: Tear down the stack
+        if: always()
+        run: docker compose down -v
+
