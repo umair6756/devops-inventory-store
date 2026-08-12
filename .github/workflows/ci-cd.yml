@@ -1,0 +1,364 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+    inputs:
+      deploy_target:
+        description: "Environment to deploy to (only used on manual runs against main)"
+        required: false
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - production
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAMESPACE: ${{ github.repository_owner }}/inventory-store
+  NODE_VERSION: "20"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1. Lint
+  # ---------------------------------------------------------------------------
+  lint:
+    name: Lint (frontend)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: inventory-frontend/package-lock.json
+
+      - name: Install frontend deps
+        working-directory: inventory-frontend
+        run: npm ci
+
+      - name: Run ESLint
+        working-directory: inventory-frontend
+        run: npm run lint --if-present
+
+      - name: Build frontend (compile check)
+        working-directory: inventory-frontend
+        run: npm run build
+
+  # ---------------------------------------------------------------------------
+  # 2. SonarQube static analysis / quality gate
+  # ---------------------------------------------------------------------------
+  sonarqube:
+    name: SonarQube SAST & Quality Gate
+    runs-on: ubuntu-latest
+    needs: lint
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # required for accurate blame/history-based Sonar metrics
+
+      - name: SonarQube Scan
+        uses: sonarsource/sonarqube-scan-action@v4
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+
+      - name: SonarQube Quality Gate check
+        uses: sonarsource/sonarqube-quality-gate-action@v1
+        timeout-minutes: 5
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  # ---------------------------------------------------------------------------
+  # 3. Trivy filesystem / dependency scan
+  # ---------------------------------------------------------------------------
+  trivy-fs-scan:
+    name: Trivy Filesystem & Dependency Scan
+    runs-on: ubuntu-latest
+    needs: lint
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Trivy filesystem scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          severity: CRITICAL,HIGH,MEDIUM
+          format: sarif
+          output: trivy-fs-results.sarif
+          exit-code: "0" # don't block the PR on fs scan; image scan below is the hard gate
+
+      - name: Upload Trivy fs results to Security tab
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-fs-results.sarif
+          category: trivy-filesystem
+
+  # ---------------------------------------------------------------------------
+  # 4. Build the full stack and run E2E tests
+  # ---------------------------------------------------------------------------
+  e2e-tests:
+    name: Build Stack & Run E2E Tests
+    runs-on: ubuntu-latest
+    needs: [trivy-fs-scan]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and start the stack
+        run: docker compose up -d --build
+
+      - name: Wait for API Gateway health check
+        run: |
+          for i in {1..30}; do
+            if curl -sf http://localhost:3010/health; then
+              echo "API Gateway is healthy"
+              exit 0
+            fi
+            echo "Waiting for API Gateway... ($i/30)"
+            sleep 5
+          done
+          echo "API Gateway failed to become healthy in time"
+          docker compose logs
+          exit 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: testing/package-lock.json
+
+      - name: Install test suite deps
+        working-directory: testing
+        run: npm ci
+
+      - name: Run E2E test suite
+        working-directory: testing
+        run: npm test
+
+      - name: Upload E2E test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-test-report
+          path: testing/reports/
+          retention-days: 14
+
+      - name: Dump container logs on failure
+        if: failure()
+        run: docker compose logs
+
+      - name: Tear down the stack
+        if: always()
+        run: docker compose down -v
+
+  # ---------------------------------------------------------------------------
+  # 5. Build & push images to GHCR
+  # ---------------------------------------------------------------------------
+  build-and-push:
+    name: Build & Push (${{ matrix.service.name }})
+    runs-on: ubuntu-latest
+    needs: [e2e-tests]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - name: api-gateway
+            context: ./inventory-management
+            dockerfile: ./inventory-management/api-gateway/Dockerfile
+          - name: auth-service
+            context: ./inventory-management
+            dockerfile: ./inventory-management/services/auth-service/Dockerfile
+          - name: product-service
+            context: ./inventory-management
+            dockerfile: ./inventory-management/services/product-service/Dockerfile
+          - name: inventory-service
+            context: ./inventory-management
+            dockerfile: ./inventory-management/services/inventory-service/Dockerfile
+          - name: order-service
+            context: ./inventory-management
+            dockerfile: ./inventory-management/services/order-service/Dockerfile
+          - name: supplier-service
+            context: ./inventory-management
+            dockerfile: ./inventory-management/services/supplier-service/Dockerfile
+          - name: analytics-service
+            context: ./inventory-management
+            dockerfile: ./inventory-management/services/analytics-service/Dockerfile
+          - name: notification-service
+            context: ./inventory-management
+            dockerfile: ./inventory-management/services/notification-service/Dockerfile
+          - name: file-service
+            context: ./inventory-management
+            dockerfile: ./inventory-management/services/file-service/Dockerfile
+          - name: frontend
+            context: ./inventory-frontend
+            dockerfile: ./inventory-frontend/Dockerfile
+    outputs:
+      image-tag: ${{ steps.meta.outputs.sha_tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute image metadata
+        id: meta
+        run: echo "sha_tag=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.service.context }}
+          file: ${{ matrix.service.dockerfile }}
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}-${{ matrix.service.name }}:${{ steps.meta.outputs.sha_tag }}
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}-${{ matrix.service.name }}:${{ github.ref_name }}
+            ${{ github.ref == 'refs/heads/main' && format('{0}/{1}-{2}:latest', env.REGISTRY, env.IMAGE_NAMESPACE, matrix.service.name) || '' }}
+          cache-from: type=gha,scope=${{ matrix.service.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service.name }}
+
+  # ---------------------------------------------------------------------------
+  # 6. Trivy image scan (fails the pipeline on CRITICAL CVEs)
+  # ---------------------------------------------------------------------------
+  trivy-image-scan:
+    name: Trivy Image Scan (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    needs: [build-and-push]
+    permissions:
+      contents: read
+      packages: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - api-gateway
+          - auth-service
+          - product-service
+          - inventory-service
+          - order-service
+          - supplier-service
+          - analytics-service
+          - notification-service
+          - file-service
+          - frontend
+    steps:
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Scan image with Trivy
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}-${{ matrix.service }}:${{ needs.build-and-push.outputs.image-tag }}
+          format: sarif
+          output: trivy-image-${{ matrix.service }}.sarif
+          severity: CRITICAL,HIGH
+          exit-code: "1" # fail the job on CRITICAL/HIGH findings
+          ignore-unfixed: true
+
+      - name: Upload Trivy image scan results
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-image-${{ matrix.service }}.sarif
+          category: trivy-image-${{ matrix.service }}
+
+  # ---------------------------------------------------------------------------
+  # 7. Deploy — staging (automatic on main), production (manual approval)
+  # ---------------------------------------------------------------------------
+  deploy-staging:
+    name: Deploy to Staging
+    runs-on: ubuntu-latest
+    needs: [trivy-image-scan]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    environment:
+      name: staging
+      url: https://staging.inventory.example.com
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v4
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+
+      - name: Configure kubeconfig
+        run: |
+          mkdir -p "$HOME/.kube"
+          echo "${{ secrets.KUBE_CONFIG_STAGING }}" | base64 -d > "$HOME/.kube/config"
+
+      - name: Deploy via Helm
+        run: |
+          helm upgrade --install inventory-store ./helm/inventory-store \
+            --namespace inventory-store --create-namespace \
+            --set image.registry=${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }} \
+            --set image.tag=${{ needs.trivy-image-scan.result == 'success' && github.sha || '' }} \
+            --wait --timeout 5m
+
+      - name: Verify rollout
+        run: kubectl -n inventory-store rollout status deployment/api-gateway --timeout=120s
+
+  deploy-production:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: [deploy-staging]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    environment:
+      name: production
+      url: https://inventory.example.com
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v4
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+
+      - name: Configure kubeconfig
+        run: |
+          mkdir -p "$HOME/.kube"
+          echo "${{ secrets.KUBE_CONFIG_PRODUCTION }}" | base64 -d > "$HOME/.kube/config"
+
+      - name: Deploy via Helm
+        run: |
+          helm upgrade --install inventory-store ./helm/inventory-store \
+            --namespace inventory-store --create-namespace \
+            --set image.registry=${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }} \
+            --set image.tag=${{ github.sha }} \
+            --wait --timeout 5m
+
+      - name: Verify rollout
+        run: kubectl -n inventory-store rollout status deployment/api-gateway --timeout=120s
