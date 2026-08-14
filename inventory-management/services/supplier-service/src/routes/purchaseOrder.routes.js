@@ -2,9 +2,10 @@
 const router = require('express').Router();
 const ctrl   = require('../controllers/purchaseOrder.controller');
 const { authenticate, managerOrAdmin, adminOnly } = require('../../../../shared/middlewares/auth.middleware');
+const { validate, purchaseOrderRules } = require('../validators/supplier.validator');
 router.use(authenticate);
 router.get   ('/', ctrl.getAll);
-router.post  ('/', managerOrAdmin, ctrl.create);
+router.post  ('/', managerOrAdmin, purchaseOrderRules, validate, ctrl.create);
 router.get   ('/:id', ctrl.getById);
 router.patch ('/:id/status', managerOrAdmin, ctrl.updateStatus);
 router.delete('/:id', adminOnly, ctrl.delete);
