@@ -1,5 +1,7 @@
 FROM node:20-alpine
 
+RUN apk update && apk upgrade --no-cache
+
 WORKDIR /app
 ENV NODE_ENV=production
 
@@ -16,4 +18,6 @@ COPY services/file-service ./
 RUN mkdir -p uploads logs
 
 EXPOSE 3008
-CMD ["npm", "start"]
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
+
+CMD ["node", "src/app.js"]
