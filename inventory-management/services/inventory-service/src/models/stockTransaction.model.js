@@ -29,7 +29,7 @@ class StockTransactionModel {
   }
 
   static async create({ product_id, warehouse_id, type, quantity, unit_cost, notes, reference_id, reference_type }, createdBy, conn) {
-    const exec = conn ? (s, p) => conn.execute(s, p) : (s, p) => db.query(s, p);
+    const exec = conn ? (s, p) => conn.execute(s, p).then(([rows]) => rows) : (s, p) => db.query(s, p);
     const [inv] = await exec('SELECT quantity_on_hand FROM inventory WHERE product_id=? AND warehouse_id=?', [product_id, warehouse_id]);
     const before = inv ? inv.quantity_on_hand : 0;
     const after  = before + quantity;

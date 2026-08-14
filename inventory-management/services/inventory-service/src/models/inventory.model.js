@@ -37,7 +37,7 @@ class InventoryModel {
   }
 
   static async upsertStock(productId, warehouseId, quantityChange, conn) {
-    const exec = conn ? (s, p) => conn.execute(s, p) : (s, p) => db.query(s, p);
+    const exec = conn ? (s, p) => conn.execute(s, p).then(([rows]) => rows) : (s, p) => db.query(s, p);
     const [existing] = await exec('SELECT * FROM inventory WHERE product_id=? AND warehouse_id=?', [productId, warehouseId]);
     if (existing) {
       await exec('UPDATE inventory SET quantity_on_hand=quantity_on_hand+? WHERE product_id=? AND warehouse_id=?',
@@ -49,7 +49,7 @@ class InventoryModel {
   }
 
   static async adjustStock(productId, warehouseId, newQty, conn) {
-    const exec = conn ? (s, p) => conn.execute(s, p) : (s, p) => db.query(s, p);
+    const exec = conn ? (s, p) => conn.execute(s, p).then(([rows]) => rows) : (s, p) => db.query(s, p);
     await exec('INSERT INTO inventory (product_id,warehouse_id,quantity_on_hand) VALUES (?,?,?) ON DUPLICATE KEY UPDATE quantity_on_hand=?',
       [productId, warehouseId, newQty, newQty]);
   }
