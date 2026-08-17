@@ -104,6 +104,7 @@ jobs:
           exit-code: "0" # don't block the PR on fs scan; image scan below is the hard gate
 
       - name: Upload Trivy fs results to Security tab
+        continue-on-error: true # don't let a code-scanning/API outage block the pipeline
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: trivy-fs-results.sarif
@@ -292,6 +293,7 @@ jobs:
 
       - name: Upload Trivy image scan results
         if: always()
+        continue-on-error: true # don't let a code-scanning/API outage block deploys
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: trivy-image-${{ matrix.service }}.sarif
