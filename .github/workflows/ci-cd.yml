@@ -295,7 +295,7 @@ jobs:
   # ---------------------------------------------------------------------------
   deploy:
     name: Deploy
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, k8s-deployer]
     needs: [build-and-push, trivy-image-scan]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     environment:
