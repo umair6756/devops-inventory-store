@@ -104,7 +104,7 @@ jobs:
           exit-code: "0" # don't block the PR on fs scan; image scan below is the hard gate
 
       - name: Upload Trivy fs results to Security tab
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: trivy-fs-results.sarif
           category: trivy-filesystem
@@ -269,6 +269,8 @@ jobs:
           - file-service
           - frontend
     steps:
+      - uses: actions/checkout@v4
+
       - name: Log in to Docker Hub
         uses: nick-fields/retry@v3
         with:
@@ -290,7 +292,7 @@ jobs:
 
       - name: Upload Trivy image scan results
         if: always()
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: trivy-image-${{ matrix.service }}.sarif
           category: trivy-image-${{ matrix.service }}
